@@ -1,0 +1,6 @@
+streamlit
+fyers-apiv3
+pytz
+requests
+pandas
+Pillow
