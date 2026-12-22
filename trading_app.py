@@ -30,6 +30,35 @@ st.set_page_config(
     layout="centered"
 )
 
+# --- Password Lock ---
+def check_password():
+    app_pwd = st.secrets.get("APP_PASSWORD", "")
+    if not app_pwd:
+        return True
+    if st.session_state.get("authenticated", False):
+        return True
+
+    col_l, col_t = st.columns([1, 4])
+    with col_l:
+        if LOGO_PATH:
+            st.image(LOGO_PATH, width=80)
+    with col_t:
+        st.title("Mind Free Trading")
+
+    st.subheader("🔒 ലോഗിൻ ചെയ്യുക")
+    entered_pwd = st.text_input("ആപ്പ് പാസ്‌വേഡ് നൽകുക:", type="password")
+    if st.button("🔓 Unlock App", type="primary"):
+        if entered_pwd == app_pwd:
+            st.session_state["authenticated"] = True
+            st.rerun()
+        else:
+            st.error("❌ പാസ്‌വേഡ് തെറ്റാണ്! വീണ്ടും ശ്രമിക്കുക.")
+    return False
+
+if not check_password():
+    st.stop()
+# ---------------------
+
 col_logo, col_title = st.columns([1, 4])
 with col_logo:
     if LOGO_PATH:
@@ -42,12 +71,12 @@ JOURNAL_FILE = "trading_journal.csv"
 
 def load_config():
     defaults = {
-        "fyers_app_id": "",
-        "fyers_secret_id": "",
-        "kite_api_key": "",
-        "kite_api_secret": "",
-        "tg_bot_token": "",
-        "tg_chat_id": "",
+        "fyers_app_id": st.secrets.get("FYERS_APP_ID", ""),
+        "fyers_secret_id": st.secrets.get("FYERS_SECRET_ID", ""),
+        "kite_api_key": st.secrets.get("KITE_API_KEY", ""),
+        "kite_api_secret": st.secrets.get("KITE_API_SECRET", ""),
+        "tg_bot_token": st.secrets.get("TG_BOT_TOKEN", ""),
+        "tg_chat_id": st.secrets.get("TG_CHAT_ID", ""),
         "capital": 100000,
         "max_loss_pct": 1.5,
         "target_pct": 3.0,
@@ -55,7 +84,10 @@ def load_config():
     }
     if os.path.exists(CONFIG_FILE):
         with open(CONFIG_FILE, "r") as f:
-            defaults.update(json.load(f))
+            saved = json.load(f)
+            for k, v in saved.items():
+                if v != "":
+                    defaults[k] = v
     return defaults
 
 def save_config(data):
@@ -142,12 +174,6 @@ if broker == "Fyers":
     secret_id = st.sidebar.text_input("Fyers Secret ID", value=config.get("fyers_secret_id", ""), type="password")
     redirect_uri = "https://127.0.0.1"
 
-    if st.sidebar.button("💾 Save Fyers Keys"):
-        config["fyers_app_id"] = app_id
-        config["fyers_secret_id"] = secret_id
-        save_config(config)
-        st.sidebar.success("Fyers കീകൾ സേവ് ചെയ്തു!")
-
     if app_id and secret_id:
         session = fyersModel.SessionModel(
             client_id=app_id,
@@ -175,9 +201,6 @@ if broker == "Fyers":
                     )
                     st.session_state['broker_client'] = client
                     st.session_state['connected_broker'] = "Fyers"
-                    config["fyers_app_id"] = app_id
-                    config["fyers_secret_id"] = secret_id
-                    save_config(config)
                     st.sidebar.success("✅ Fyers കണക്ട് ആയി!")
                 else:
                     st.sidebar.error(f"ലോഗിൻ എറർ: {response}")
@@ -190,12 +213,6 @@ elif broker == "Zerodha":
     else:
         api_key = st.sidebar.text_input("Zerodha API Key", value=config.get("kite_api_key", ""))
         api_secret = st.sidebar.text_input("Zerodha API Secret", value=config.get("kite_api_secret", ""), type="password")
-
-        if st.sidebar.button("💾 Save Zerodha Keys"):
-            config["kite_api_key"] = api_key
-            config["kite_api_secret"] = api_secret
-            save_config(config)
-            st.sidebar.success("Zerodha കീകൾ സേവ് ചെയ്തു!")
 
         if api_key and api_secret:
             kite = KiteConnect(api_key=api_key)
@@ -210,9 +227,6 @@ elif broker == "Zerodha":
                     kite.set_access_token(data["access_token"])
                     st.session_state['broker_client'] = kite
                     st.session_state['connected_broker'] = "Zerodha"
-                    config["kite_api_key"] = api_key
-                    config["kite_api_secret"] = api_secret
-                    save_config(config)
                     st.sidebar.success("✅ Zerodha കണക്ട് ആയി!")
                 except Exception as e:
                     st.sidebar.error(f"Zerodha ലോഗിൻ എറർ: {e}")
@@ -222,21 +236,18 @@ st.sidebar.markdown("---")
 with st.sidebar.expander("🔔 Telegram Alert Setup"):
     tg_token = st.text_input("Bot Token", value=config.get("tg_bot_token", ""), type="password")
     tg_chat_id = st.text_input("Chat ID", value=config.get("tg_chat_id", ""))
-    col_tg1, col_tg2 = st.columns(2)
-    with col_tg1:
-        if st.button("💾 Save TG"):
-            config["tg_bot_token"] = tg_token.strip()
-            config["tg_chat_id"] = tg_chat_id.strip()
-            save_config(config)
-            st.success("സേവ് ചെയ്തു!")
-    with col_tg2:
-        if st.button("📤 Test Alert"):
-            config["tg_bot_token"] = tg_token.strip()
-            config["tg_chat_id"] = tg_chat_id.strip()
-            if send_telegram("✅ Mind Free Trading (Cloud): Telegram അലർട്ട് കൃത്യമായി പ്രവർത്തിക്കുന്നു!", config):
-                st.success("മെസ്സേജ് അയച്ചു!")
-            else:
-                st.error("അയക്കാനായില്ല. Token/Chat ID ചെക്ക് ചെയ്യുക.")
+    if st.button("📤 Test Alert"):
+        config["tg_bot_token"] = tg_token.strip()
+        config["tg_chat_id"] = tg_chat_id.strip()
+        if send_telegram("✅ Mind Free Trading (Cloud): Telegram അലർട്ട് കൃത്യമായി പ്രവർത്തിക്കുന്നു!", config):
+            st.success("മെസ്സേജ് അയച്ചു!")
+        else:
+            st.error("അയക്കാനായില്ല. Token/Chat ID ചെക്ക് ചെയ്യുക.")
+
+st.sidebar.markdown("---")
+if st.sidebar.button("🔒 Lock App"):
+    st.session_state["authenticated"] = False
+    st.rerun()
 
 # Main Tabs
 tab1, tab2 = st.tabs(["⚡ Live Auto-Exit", "📊 Trading Journal"])
